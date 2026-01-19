@@ -30,60 +30,94 @@ flutter analyze
 flutter test
 ```
 
+## Project Structure
+
+```
+lib/
+├── main.dart                    # App entry point
+├── app.dart                     # MaterialApp configuration
+│
+├── core/
+│   ├── constants/
+│   │   ├── game_constants.dart  # Grid size, tick rate, physics params
+│   │   └── theme_constants.dart # Colors, dimensions, styling
+│   └── utils/
+│       └── color_utils.dart     # Color conversion helpers
+│
+├── models/
+│   ├── cell.dart                # Cell data model with CellType enum
+│   ├── tetromino.dart           # Tetromino shape definitions
+│   └── game_state.dart          # Game state (score, level, status)
+│
+├── game/
+│   ├── sand_game.dart           # Main FlameGame class
+│   ├── systems/
+│   │   ├── grid_system.dart     # Grid data management
+│   │   ├── physics_system.dart  # Sand physics simulation
+│   │   └── clear_system.dart    # Line clearing + BFS + animation
+│   └── components/
+│       ├── grid_renderer.dart   # Grid rendering
+│       ├── draggable_block.dart # Draggable tetromino block
+│       └── block_tray.dart      # Block tray at bottom
+│
+├── services/
+│   ├── audio_service.dart       # Audio management singleton
+│   └── game_service.dart        # Game logic coordination
+│
+└── ui/
+    ├── screens/
+    │   └── game_screen.dart     # Main game screen
+    └── widgets/
+        ├── score_display.dart   # Score display widget
+        └── game_frame.dart      # Wooden frame container
+```
+
 ## Architecture
 
-### Core Game Loop
-- **SandGame** ([lib/game/sand_game.dart](lib/game/sand_game.dart)) - Main FlameGame class
-  - Grid: 100x160 cells (smaller particles for better visuals)
-  - Tick rate: 0.016s (~60fps physics)
-  - Background color: `#1a1a2e` (dark blue)
-  - Manages `GridSystem`, `GridRenderer`, and `BlockTray`
+### Core Layer
+- **GameConstants** - All game configuration (grid size, tick rate, physics params)
+- **ThemeConstants** - Visual styling (colors, dimensions)
+- **ColorUtils** - Color conversion utilities
 
-### Grid System
-- **GridSystem** ([lib/game/grid_system.dart](lib/game/grid_system.dart)) - Core physics and clearing logic
-  - **Cell types**: `empty`, `sand`, `solid`
-  - **Color storage**: Uses `colorValue` (int) instead of Color object for performance
-  - **Physics**: Runs 3 iterations per frame for faster falling
-  - **Line clearing**: BFS algorithm to find same-colored particles connecting left to right edge
-    - Only clears connected particles (not all same-colored)
-    - Sweep animation from left to right with shrinking effect
-    - `_columnsPerBatch = 3`, `_shrinkSpeed = 0.5`
-  - **Settling detection**: Tracks `_settleFrames` - only checks lines when sand stops moving
+### Models Layer
+- **Cell** - Grid cell with type, color, and scale for animation
+- **Tetromino** - Shape definitions (I, O, T, L, J, S, Z) with colors
+- **GameState** - Score, level, game status tracking
 
-### Block Mechanics
-- **Tetromino** ([lib/game/tetromino_shapes.dart](lib/game/tetromino_shapes.dart)) - Shape definitions (I, O, T, L, J, S, Z) with colors
-- **DraggableBlock** ([lib/game/draggable_block.dart](lib/game/draggable_block.dart))
-  - Handles drag interactions and placement
-  - `blockScale = 8` - each tetromino cell becomes 8x8 sand particles
-  - Pre-computes `_darkParticles` pattern (20% darker particles for texture)
-  - Cell gap: 0.3px for visual separation
-- **BlockTray** ([lib/game/block_tray.dart](lib/game/block_tray.dart)) - Holds 3 draggable blocks, auto-refills when empty
+### Game Layer
+- **SandGame** - Main FlameGame class, coordinates systems
+- **GridSystem** - Grid data storage and queries
+- **PhysicsSystem** - Sand falling physics (3 iterations/frame)
+- **ClearSystem** - BFS line clearing with sweep animation
 
-### Rendering
-- **GridRenderer** ([lib/components/grid_renderer.dart](lib/components/grid_renderer.dart))
-  - Groups cells by color for batch rendering (performance optimization)
-  - Cell gap: 0.3px between particles
-  - Supports scale animation for clearing effect
+### Components Layer
+- **GridRenderer** - Batch renders cells grouped by color
+- **DraggableBlock** - Handles drag interactions and placement
+- **BlockTray** - Holds 3 blocks, auto-refills when empty
 
-### Audio
-- **AudioManager** ([lib/audio/audio_manager.dart](lib/audio/audio_manager.dart)) - Singleton for sound effects
-  - Safe loading with try-catch (won't crash if files missing)
-  - Sound files in `assets/audio/`: `block_place.wav`, `block_drop.wav`, `line_clear.wav`, `line_clear_sweep.wav`
+### Services Layer
+- **AudioService** - Singleton for sound effects
+- **GameService** - Game state coordination
+
+### UI Layer
+- **GameScreen** - Main screen layout
+- **ScoreDisplay** - Score widget
+- **GameFrame** - Wooden frame container
 
 ## Key Technical Details
 
 ### Color Handling (Flutter 3.x)
-Colors in Flutter 3.x have `a`, `r`, `g`, `b` as doubles (0.0-1.0), not ints. Convert to int:
+Colors in Flutter 3.x have `a`, `r`, `g`, `b` as doubles (0.0-1.0). Use ColorUtils:
 ```dart
-final a = (c.a * 255).round();
-final r = (c.r * 255).round();
-colorValue = (a << 24) | (r << 16) | (g << 8) | b;
+int value = ColorUtils.colorToInt(color);
+Color color = ColorUtils.intToColor(value);
+Color darker = ColorUtils.darkenColor(color, 0.7);
 ```
 
 ### Clear Logic Flow
-1. `checkLines()` called only when `isSandSettled` (no movement for 10 frames)
-2. BFS from left edge cells, find all connected same-color cells
-3. If path reaches right edge, store all connected cells in `_connectedCellsX/Y`
+1. `PhysicsSystem.isSandSettled` - no movement for 10 frames
+2. `ClearSystem.checkLines()` - BFS from left edge
+3. Find all connected same-color cells reaching right edge
 4. Sort by X for left-to-right sweep animation
 5. Clear in batches with shrink animation
 
@@ -91,7 +125,15 @@ colorValue = (a << 24) | (r << 16) | (g << 8) | b;
 - Bitmap-based visited tracking for BFS (`Int32List`)
 - Pre-allocated BFS buffers (`_queueX`, `_queueY`)
 - Color grouping in renderer for batch drawing
-- Physics runs multiple iterations per frame instead of higher tick rate
+- Physics runs multiple iterations per frame
+
+### Game Configuration
+All constants are centralized in `core/constants/`:
+- Grid: 100x160 cells
+- Tick rate: 0.016s (~60fps)
+- Block scale: 8 (each tetromino cell = 8x8 sand particles)
+- Physics iterations: 3 per frame
+- Settle threshold: 10 frames
 
 ## Dependencies
 

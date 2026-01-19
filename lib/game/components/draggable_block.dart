@@ -3,14 +3,18 @@ import 'dart:ui';
 import 'package:flame/components.dart';
 import 'package:flame/events.dart';
 import 'package:flame/effects.dart';
-import 'package:flutter/material.dart';
-import 'grid_system.dart';
-import 'sand_game.dart';
-import 'tetromino_shapes.dart';
-import '../audio/audio_manager.dart';
+import 'package:flutter/material.dart' show Curves, VoidCallback;
+import '../../models/cell.dart';
+import '../../models/tetromino.dart';
+import '../../core/constants/theme_constants.dart';
+import '../../core/utils/color_utils.dart';
+import '../../services/audio_service.dart';
+import '../systems/grid_system.dart';
+import '../sand_game.dart';
 
+/// A draggable tetromino block that can be placed on the grid
 class DraggableBlock extends PositionComponent
-    with DragCallbacks, HasGameRef<SandGame> {
+    with DragCallbacks, HasGameReference<SandGame> {
   final Tetromino tetromino;
   final GridSystem gridSystem;
   final int blockScale;
@@ -18,14 +22,11 @@ class DraggableBlock extends PositionComponent
   final VoidCallback onReturn;
 
   late List<List<int>> _scaledShape;
-  late List<List<bool>> _darkParticles; // Pre-computed dark particle pattern
+  late List<List<bool>> _darkParticles;
   Vector2 _dragStartPos = Vector2.zero();
   bool _isDragging = false;
-  final AudioManager _audio = AudioManager();
+  final AudioService _audio = AudioService();
   final Random _random = Random();
-
-  // Visual constants (same as GridRenderer)
-  static const double _cellGap = 0.3;
 
   DraggableBlock({
     required this.tetromino,
@@ -64,10 +65,9 @@ class DraggableBlock extends PositionComponent
   @override
   Future<void> onLoad() async {
     super.onLoad();
-    // Assuming gameRef.cellSize is available
     size = Vector2(
-      _scaledShape[0].length * gameRef.cellSize,
-      _scaledShape.length * gameRef.cellSize,
+      _scaledShape[0].length * game.cellSize,
+      _scaledShape.length * game.cellSize,
     );
   }
 
@@ -75,8 +75,7 @@ class DraggableBlock extends PositionComponent
   void onDragStart(DragStartEvent event) {
     _isDragging = true;
     _dragStartPos = position.clone();
-    priority = 100; // Bring to front
-    // Make it look picked up (standard scale is already applied via constructor logic)
+    priority = 100;
     scale = Vector2.all(1.0);
     super.onDragStart(event);
   }
@@ -99,7 +98,6 @@ class DraggableBlock extends PositionComponent
       removeFromParent();
     } else {
       _audio.playBlockDrop();
-      // Return to start
       add(
         MoveEffect.to(
           _dragStartPos,
@@ -112,12 +110,10 @@ class DraggableBlock extends PositionComponent
   }
 
   bool _tryPlace() {
-    // Convert local position to absolute global position
     Vector2 absolutePosition = absolutePositionOf(Vector2.zero());
 
-    // Grid alignment
-    int startGx = (absolutePosition.x / gameRef.cellSize).round();
-    int startGy = (absolutePosition.y / gameRef.cellSize).round();
+    int startGx = (absolutePosition.x / game.cellSize).round();
+    int startGy = (absolutePosition.y / game.cellSize).round();
 
     // Bounds check
     if (startGx < 0 || startGx + _scaledShape[0].length > gridSystem.width) {
@@ -140,23 +136,16 @@ class DraggableBlock extends PositionComponent
       }
     }
 
-    // Place it using pre-computed dark particle pattern (matches preview)
+    // Place it using pre-computed dark particle pattern
     final baseColor = tetromino.color;
-    final darkColor = Color.fromARGB(
-      255,
-      (baseColor.r * 255 * 0.7).round(),
-      (baseColor.g * 255 * 0.7).round(),
-      (baseColor.b * 255 * 0.7).round(),
-    );
+    final darkColor = ColorUtils.darkenColor(baseColor, 0.7);
 
     for (int y = 0; y < _scaledShape.length; y++) {
       for (int x = 0; x < _scaledShape[y].length; x++) {
         if (_scaledShape[y][x] != 0) {
           final cell = gridSystem.grid[startGy + y][startGx + x];
           cell.type = CellType.sand;
-          // Set base color for BFS matching (same for all particles)
           cell.setBaseColor(baseColor);
-          // Set display color (may be darker for visual variety)
           cell.color = _darkParticles[y][x] ? darkColor : baseColor;
         }
       }
@@ -168,25 +157,17 @@ class DraggableBlock extends PositionComponent
   void render(Canvas canvas) {
     if (!isMounted) return;
 
-    final cellSize = gameRef.cellSize;
+    final cellSize = game.cellSize;
     final baseColor = tetromino.color;
-    final innerSize = cellSize - _cellGap;
-    final gapOffset = _cellGap * 0.5;
+    final innerSize = cellSize - ThemeConstants.cellGap;
+    final gapOffset = ThemeConstants.cellGap * 0.5;
 
-    // Pre-compute dark color
-    final darkColor = Color.fromARGB(
-      255,
-      (baseColor.r * 255 * 0.7).round(),
-      (baseColor.g * 255 * 0.7).round(),
-      (baseColor.b * 255 * 0.7).round(),
-    );
-
+    final darkColor = ColorUtils.darkenColor(baseColor, 0.7);
     final paint = Paint();
 
     for (int y = 0; y < _scaledShape.length; y++) {
       for (int x = 0; x < _scaledShape[y].length; x++) {
         if (_scaledShape[y][x] != 0) {
-          // Use pre-computed dark pattern
           paint.color = _darkParticles[y][x] ? darkColor : baseColor;
 
           canvas.drawRect(

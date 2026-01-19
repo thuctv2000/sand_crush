@@ -1,10 +1,10 @@
 import 'package:flame_audio/flame_audio.dart';
 
 /// Manages all game audio - sound effects and background music
-class AudioManager {
-  static final AudioManager _instance = AudioManager._internal();
-  factory AudioManager() => _instance;
-  AudioManager._internal();
+class AudioService {
+  static final AudioService _instance = AudioService._internal();
+  factory AudioService() => _instance;
+  AudioService._internal();
 
   bool _initialized = false;
   bool _soundEnabled = true;
@@ -24,6 +24,7 @@ class AudioManager {
 
   bool get soundEnabled => _soundEnabled;
   bool get musicEnabled => _musicEnabled;
+  bool get isInitialized => _initialized;
 
   /// Initialize audio - call once at app start
   Future<void> init() async {

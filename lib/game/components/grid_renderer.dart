@@ -1,7 +1,10 @@
 import 'dart:ui';
 import 'package:flame/components.dart';
-import '../game/grid_system.dart';
+import '../../models/cell.dart';
+import '../../core/constants/theme_constants.dart';
+import '../systems/grid_system.dart';
 
+/// Renders the game grid
 class GridRenderer extends PositionComponent {
   final GridSystem gridSystem;
   final double cellSize;
@@ -9,15 +12,12 @@ class GridRenderer extends PositionComponent {
 
   GridRenderer({required this.gridSystem, required this.cellSize});
 
-  // Gap between cells (creates visible separation between sand particles)
-  static const double _cellGap = 0.3;
-
   @override
   void render(Canvas canvas) {
     final grid = gridSystem.grid;
     final height = gridSystem.height;
     final width = gridSystem.width;
-    final innerSize = cellSize - _cellGap; // Size of each cell minus gap
+    final innerSize = cellSize - ThemeConstants.cellGap;
 
     // Group cells by color for batch rendering
     final colorGroups = <int, List<Rect>>{};
@@ -32,8 +32,7 @@ class GridRenderer extends PositionComponent {
 
         final scale = cell.scale;
         final scaledInnerSize = innerSize * scale;
-        // Center the scaled cell within the cell space (accounting for gap)
-        final gapOffset = _cellGap * 0.5;
+        final gapOffset = ThemeConstants.cellGap * 0.5;
         final scaleOffset = (innerSize - scaledInnerSize) * 0.5;
 
         final rect = Rect.fromLTWH(
