@@ -7,14 +7,32 @@ class GridSystem {
   final int height;
   late List<List<Cell>> grid;
 
+  // Playable area bounds
+  final int playableLeft;
+  final int playableRight;
+  final int playableTop;
+  final int playableBottom;
+
   GridSystem({
     this.width = GameConstants.gridWidth,
     this.height = GameConstants.gridHeight,
+    this.playableLeft = GameConstants.playableLeft,
+    this.playableRight = GameConstants.playableRight,
+    this.playableTop = GameConstants.playableTop,
+    this.playableBottom = GameConstants.playableBottom,
   }) {
     grid = List.generate(
       height,
       (y) => List.generate(width, (x) => Cell()),
     );
+  }
+
+  /// Check if position is within playable bounds
+  bool isInPlayableArea(int x, int y) {
+    return x >= playableLeft &&
+        x < playableRight &&
+        y >= playableTop &&
+        y < playableBottom;
   }
 
   /// Get cell at position

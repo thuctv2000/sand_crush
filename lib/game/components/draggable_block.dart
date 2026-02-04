@@ -24,9 +24,13 @@ class DraggableBlock extends PositionComponent
   late List<List<int>> _scaledShape;
   late List<List<bool>> _darkParticles;
   Vector2 _dragStartPos = Vector2.zero();
+  Vector2 _liftedPosition = Vector2.zero();
   bool _isDragging = false;
   final AudioService _audio = AudioService();
   final Random _random = Random();
+
+  // Offset from bottom of grid where block appears when lifted
+  static const double _liftOffset = 60.0;
 
   DraggableBlock({
     required this.tetromino,
@@ -73,10 +77,30 @@ class DraggableBlock extends PositionComponent
 
   @override
   void onDragStart(DragStartEvent event) {
+    // Don't allow dragging if game is over
+    if (game.gameOverSystem.isGameOver) {
+      return;
+    }
+
     _isDragging = true;
     _dragStartPos = position.clone();
     priority = 100;
     scale = Vector2.all(1.0);
+
+    // Calculate lifted position - move block up into grid area
+    final parentPos = (parent is PositionComponent)
+        ? (parent as PositionComponent).position
+        : Vector2.zero();
+    final gridHeight = gridSystem.height * game.cellSize;
+    final blockHeight = size.y;
+
+    // Position block near bottom of grid, centered horizontally on drag point
+    final targetY = gridHeight - blockHeight - _liftOffset - parentPos.y;
+    final targetX = position.x; // Keep same X initially
+
+    _liftedPosition = Vector2(targetX, targetY);
+    position = _liftedPosition.clone();
+
     super.onDragStart(event);
   }
 
@@ -84,6 +108,26 @@ class DraggableBlock extends PositionComponent
   void onDragUpdate(DragUpdateEvent event) {
     if (_isDragging) {
       position += event.localDelta;
+
+      // Get parent position for absolute coordinate calculation
+      final parentPos = (parent is PositionComponent)
+          ? (parent as PositionComponent).position
+          : Vector2.zero();
+
+      // Calculate grid boundaries
+      final gridWidth = gridSystem.width * game.cellSize;
+      final blockWidth = size.x;
+
+      // Clamp horizontal position (walls on both sides)
+      final minX = -parentPos.x;
+      final maxX = gridWidth - blockWidth - parentPos.x;
+      position.x = position.x.clamp(minX, maxX);
+
+      // Clamp vertical position (only top of grid, allow dragging down to tray)
+      final minY = -parentPos.y;
+      if (position.y < minY) {
+        position.y = minY;
+      }
     }
   }
 

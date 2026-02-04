@@ -24,19 +24,24 @@ class PhysicsSystem {
   void update() {
     _sandMoved = false;
 
-    final height = gridSystem.height;
-    final width = gridSystem.width;
     final grid = gridSystem.grid;
+
+    // Playable bounds
+    final left = gridSystem.playableLeft;
+    final right = gridSystem.playableRight;
+    final top = gridSystem.playableTop;
+    final bottom = gridSystem.playableBottom;
 
     // Run physics multiple times per frame for faster falling
     for (int iteration = 0; iteration < GameConstants.physicsIterations; iteration++) {
-      for (int y = height - 2; y >= 0; y--) {
+      // Only process sand within playable area (bottom-2 to top)
+      for (int y = bottom - 2; y >= top; y--) {
         final row = grid[y];
         final rowBelow = grid[y + 1];
 
-        for (int x = 0; x < width; x++) {
+        for (int x = left; x < right; x++) {
           if (row[x].type == CellType.sand) {
-            _updateSandParticle(x, y, row, rowBelow, width);
+            _updateSandParticle(x, y, row, rowBelow, left, right);
           }
         }
       }
@@ -55,7 +60,8 @@ class PhysicsSystem {
     int y,
     List<Cell> row,
     List<Cell> rowBelow,
-    int width,
+    int left,
+    int right,
   ) {
     // 1. Try to move down
     if (rowBelow[x].type == CellType.empty) {
@@ -63,9 +69,9 @@ class PhysicsSystem {
       return;
     }
 
-    // 2. Try to move down-left or down-right
-    final canMoveLeft = x > 0 && rowBelow[x - 1].type == CellType.empty;
-    final canMoveRight = x < width - 1 && rowBelow[x + 1].type == CellType.empty;
+    // 2. Try to move down-left or down-right (within playable bounds)
+    final canMoveLeft = x > left && rowBelow[x - 1].type == CellType.empty;
+    final canMoveRight = x < right - 1 && rowBelow[x + 1].type == CellType.empty;
 
     if (canMoveLeft && canMoveRight) {
       _swapCells(row[x], rowBelow[_random.nextBool() ? x - 1 : x + 1]);

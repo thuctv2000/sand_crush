@@ -17,7 +17,8 @@ class ClearSystem {
   int _connectedIndex = 0;
 
   // Reusable buffers for BFS (avoid allocation each frame)
-  late final Int32List _visitedBitmap;
+  late final Int32List _visitedFromLeft;
+  late final Int32List _visitedFromRight;
   late final Int32List _queueX;
   late final Int32List _queueY;
 
@@ -26,7 +27,8 @@ class ClearSystem {
 
   ClearSystem({required this.gridSystem}) {
     final totalCells = gridSystem.width * gridSystem.height;
-    _visitedBitmap = Int32List((totalCells + 31) >> 5);
+    _visitedFromLeft = Int32List((totalCells + 31) >> 5);
+    _visitedFromRight = Int32List((totalCells + 31) >> 5);
     _queueX = Int32List(totalCells);
     _queueY = Int32List(totalCells);
   }
@@ -112,19 +114,23 @@ class ClearSystem {
   void checkLines() {
     if (isClearing) return;
 
-    final height = gridSystem.height;
     final grid = gridSystem.grid;
 
-    // Collect unique BASE colors on left edge
+    // Playable bounds
+    final left = gridSystem.playableLeft;
+    final top = gridSystem.playableTop;
+    final bottom = gridSystem.playableBottom;
+
+    // Collect unique BASE colors on left edge of playable area
     final leftEdgeColors = <int>{};
-    for (int y = 0; y < height; y++) {
-      final cell = grid[y][0];
+    for (int y = top; y < bottom; y++) {
+      final cell = grid[y][left];
       if (cell.type != CellType.empty) {
         leftEdgeColors.add(cell.baseColorValue);
       }
     }
 
-    // Check each color for left-to-right connection
+    // Check each color for left-to-right connection within playable area
     for (final baseColor in leftEdgeColors) {
       if (_findConnectedCells(baseColor)) {
         _sortConnectedCellsByX();
@@ -152,26 +158,35 @@ class ClearSystem {
   }
 
   bool _findConnectedCells(int baseColorValue) {
-    final width = gridSystem.width;
-    final height = gridSystem.height;
     final grid = gridSystem.grid;
 
-    // Clear visited bitmap
-    _visitedBitmap.fillRange(0, _visitedBitmap.length, 0);
+    // Playable bounds
+    final left = gridSystem.playableLeft;
+    final right = gridSystem.playableRight;
+    final top = gridSystem.playableTop;
+    final bottom = gridSystem.playableBottom;
+
+    // Clear visited bitmaps
+    _visitedFromLeft.fillRange(0, _visitedFromLeft.length, 0);
+    _visitedFromRight.fillRange(0, _visitedFromRight.length, 0);
     _connectedCellsX.clear();
     _connectedCellsY.clear();
 
+    // BFS - 4 directions
+    const dx = [1, -1, 0, 0];
+    const dy = [0, 0, 1, -1];
+
+    // Step 1: BFS from left edge
     int queueHead = 0;
     int queueTail = 0;
 
-    // Add starting points on left edge
-    for (int y = 0; y < height; y++) {
-      final cell = grid[y][0];
+    for (int y = top; y < bottom; y++) {
+      final cell = grid[y][left];
       if (cell.type != CellType.empty && cell.baseColorValue == baseColorValue) {
-        _queueX[queueTail] = 0;
+        _queueX[queueTail] = left;
         _queueY[queueTail] = y;
         queueTail++;
-        _setVisited(0, y);
+        _setVisitedLeft(left, y);
       }
     }
 
@@ -179,19 +194,12 @@ class ClearSystem {
 
     bool reachedRight = false;
 
-    // BFS - 4 directions
-    const dx = [1, -1, 0, 0];
-    const dy = [0, 0, 1, -1];
-
     while (queueHead < queueTail) {
       final cx = _queueX[queueHead];
       final cy = _queueY[queueHead];
       queueHead++;
 
-      _connectedCellsX.add(cx);
-      _connectedCellsY.add(cy);
-
-      if (cx == width - 1) {
+      if (cx == right - 1) {
         reachedRight = true;
       }
 
@@ -199,12 +207,12 @@ class ClearSystem {
         final nx = cx + dx[i];
         final ny = cy + dy[i];
 
-        if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-        if (_isVisited(nx, ny)) continue;
+        if (nx < left || nx >= right || ny < top || ny >= bottom) continue;
+        if (_isVisitedLeft(nx, ny)) continue;
 
         final cell = grid[ny][nx];
         if (cell.type != CellType.empty && cell.baseColorValue == baseColorValue) {
-          _setVisited(nx, ny);
+          _setVisitedLeft(nx, ny);
           _queueX[queueTail] = nx;
           _queueY[queueTail] = ny;
           queueTail++;
@@ -212,23 +220,78 @@ class ClearSystem {
       }
     }
 
-    if (!reachedRight) {
-      _connectedCellsX.clear();
-      _connectedCellsY.clear();
+    if (!reachedRight) return false;
+
+    // Step 2: BFS from right edge
+    queueHead = 0;
+    queueTail = 0;
+
+    for (int y = top; y < bottom; y++) {
+      final cell = grid[y][right - 1];
+      if (cell.type != CellType.empty && cell.baseColorValue == baseColorValue) {
+        _queueX[queueTail] = right - 1;
+        _queueY[queueTail] = y;
+        queueTail++;
+        _setVisitedRight(right - 1, y);
+      }
     }
 
-    return reachedRight;
+    while (queueHead < queueTail) {
+      final cx = _queueX[queueHead];
+      final cy = _queueY[queueHead];
+      queueHead++;
+
+      for (int i = 0; i < 4; i++) {
+        final nx = cx + dx[i];
+        final ny = cy + dy[i];
+
+        if (nx < left || nx >= right || ny < top || ny >= bottom) continue;
+        if (_isVisitedRight(nx, ny)) continue;
+
+        final cell = grid[ny][nx];
+        if (cell.type != CellType.empty && cell.baseColorValue == baseColorValue) {
+          _setVisitedRight(nx, ny);
+          _queueX[queueTail] = nx;
+          _queueY[queueTail] = ny;
+          queueTail++;
+        }
+      }
+    }
+
+    // Step 3: Collect cells that are reachable from BOTH left and right
+    for (int y = top; y < bottom; y++) {
+      for (int x = left; x < right; x++) {
+        if (_isVisitedLeft(x, y) && _isVisitedRight(x, y)) {
+          _connectedCellsX.add(x);
+          _connectedCellsY.add(y);
+        }
+      }
+    }
+
+    return _connectedCellsX.isNotEmpty;
   }
 
   @pragma('vm:prefer-inline')
-  bool _isVisited(int x, int y) {
+  bool _isVisitedLeft(int x, int y) {
     final idx = y * gridSystem.width + x;
-    return (_visitedBitmap[idx >> 5] & (1 << (idx & 31))) != 0;
+    return (_visitedFromLeft[idx >> 5] & (1 << (idx & 31))) != 0;
   }
 
   @pragma('vm:prefer-inline')
-  void _setVisited(int x, int y) {
+  void _setVisitedLeft(int x, int y) {
     final idx = y * gridSystem.width + x;
-    _visitedBitmap[idx >> 5] |= (1 << (idx & 31));
+    _visitedFromLeft[idx >> 5] |= (1 << (idx & 31));
+  }
+
+  @pragma('vm:prefer-inline')
+  bool _isVisitedRight(int x, int y) {
+    final idx = y * gridSystem.width + x;
+    return (_visitedFromRight[idx >> 5] & (1 << (idx & 31))) != 0;
+  }
+
+  @pragma('vm:prefer-inline')
+  void _setVisitedRight(int x, int y) {
+    final idx = y * gridSystem.width + x;
+    _visitedFromRight[idx >> 5] |= (1 << (idx & 31));
   }
 }

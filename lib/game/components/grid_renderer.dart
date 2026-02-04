@@ -1,6 +1,8 @@
 import 'dart:ui';
 import 'package:flame/components.dart';
+import 'package:flame/text.dart';
 import '../../models/cell.dart';
+import '../../core/constants/game_constants.dart';
 import '../../core/constants/theme_constants.dart';
 import '../systems/grid_system.dart';
 
@@ -9,8 +11,39 @@ class GridRenderer extends PositionComponent {
   final GridSystem gridSystem;
   final double cellSize;
   final Paint _paint = Paint();
+  final Paint _linePaint = Paint();
 
-  GridRenderer({required this.gridSystem, required this.cellSize});
+  bool showGameOverText = false;
+  late TextComponent _gameOverText;
+
+  GridRenderer({required this.gridSystem, required this.cellSize}) {
+    _linePaint.color = const Color(0xFFFF0000);
+    _linePaint.strokeWidth = 2.0;
+    _linePaint.style = PaintingStyle.stroke;
+  }
+
+  @override
+  Future<void> onLoad() async {
+    super.onLoad();
+
+    final textPaint = TextPaint(
+      style: const TextStyle(
+        color: Color(0xFFFF0000),
+        fontSize: 32,
+        fontWeight: FontWeight.bold,
+      ),
+    );
+
+    _gameOverText = TextComponent(
+      text: 'GAME OVER',
+      textRenderer: textPaint,
+      anchor: Anchor.center,
+      position: Vector2(
+        gridSystem.width * cellSize / 2,
+        gridSystem.height * cellSize / 2,
+      ),
+    );
+  }
 
   @override
   void render(Canvas canvas) {
@@ -53,6 +86,21 @@ class GridRenderer extends PositionComponent {
       for (final rect in entry.value) {
         canvas.drawRect(rect, _paint);
       }
+    }
+
+    // Draw game over line
+    final lineY = GameConstants.gameOverLineY * cellSize;
+    final lineLeft = gridSystem.playableLeft * cellSize;
+    final lineRight = gridSystem.playableRight * cellSize;
+    canvas.drawLine(
+      Offset(lineLeft, lineY),
+      Offset(lineRight, lineY),
+      _linePaint,
+    );
+
+    // Draw game over text
+    if (showGameOverText) {
+      _gameOverText.render(canvas);
     }
   }
 }
